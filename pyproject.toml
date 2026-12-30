@@ -1,0 +1,10 @@
+[project]
+name = "image-product-search-api"
+version = "0.1.0"
+description = "Photo of a garment in, structured attributes and matching products out. Pluggable vision and search providers."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
