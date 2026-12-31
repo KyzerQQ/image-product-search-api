@@ -1,0 +1,24 @@
+# Run the API with a local vision model served by Ollama:
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml up --build
+#   docker compose exec ollama ollama pull qwen2.5vl:7b
+# With an NVIDIA GPU keep the "deploy" block; without one, delete it and
+# Ollama falls back to CPU (slow for vision models).
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: [ollama:/root/.ollama]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  api:
+    depends_on: [ollama]
+    environment:
+      VISION_BACKEND: ollama
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_VISION_MODEL: qwen2.5vl:7b
+
+volumes:
+  ollama:

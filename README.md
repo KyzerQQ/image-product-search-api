@@ -16,7 +16,8 @@ A standalone, simplified version of the backend behind my mobile app Looksc. Vis
 - **Privacy by default:** every upload is re-encoded, which drops EXIF metadata such as GPS location, and is downscaled before it reaches any model
 - Size and pixel limits guard against oversized files and decompression bombs
 - Identical requests are served from a TTL cache, so the same photo never costs a second paid API call
-- 30 tests, no network needed; GitHub Actions CI
+- One-command Docker setup that runs offline, plus an Ollama override for a local vision model
+- 30 tests, no network needed; GitHub Actions CI runs them and an end-to-end smoke test against the Docker image
 
 ## Architecture
 
@@ -45,6 +46,23 @@ flowchart LR
 
 ## Quick start
 
+### One command with Docker
+
+```bash
+git clone https://github.com/KyzerQQ/image-product-search-api && cd image-product-search-api
+docker compose up --build
+```
+
+The API starts on http://localhost:8000 with the offline mock providers, so it needs no GPU and no API key. Try it with the sample photo (a drawing of a fictional navy jacket):
+
+```bash
+curl -F image=@samples/navy-jacket.jpg -F hint=jacket -F limit=3 localhost:8000/search
+```
+
+`sh scripts/smoke_test.sh` runs the same request and checks the result; CI runs it against the built container on every push.
+
+### Without Docker
+
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
@@ -52,13 +70,20 @@ pytest -q                                            # 30 passed
 uvicorn app.main:app --reload
 ```
 
-Then open http://localhost:8000/docs, or:
+Then open http://localhost:8000/docs for the interactive API.
 
-```bash
-curl -F image=@jacket.jpg -F hint=jacket -F limit=3 localhost:8000/search
+### Example
+
+Request (multipart form):
+
+```http
+POST /search
+Content-Type: multipart/form-data
+
+image=@samples/navy-jacket.jpg   hint=jacket   limit=3
 ```
 
-Sample output with the offline mock providers (photo of a navy jacket):
+Response with the offline mock providers (attributes shortened):
 
 ```json
 {
@@ -75,6 +100,8 @@ Sample output with the offline mock providers (photo of a navy jacket):
   "cached": false
 }
 ```
+
+Products, brands and store links in the demo catalogue are made up.
 
 The mock analyser only knows colour, so the third result shows what keyword matching alone gives you. With a real vision model the category, gender and style tighten the ranking.
 
@@ -99,7 +126,14 @@ Real shopping results:
 export SEARCH_BACKEND=serper SERPER_API_KEY=...
 ```
 
-All settings are in [`.env.example`](.env.example). Keys are read only from the environment and never logged.
+With Docker, put these settings in a `.env` file (copy [`.env.example`](.env.example); `.env` is git-ignored) and run `docker compose up --build` again. To run a local vision model next to the API:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ollama.yml up --build
+docker compose exec ollama ollama pull qwen2.5vl:7b
+```
+
+Keys are read only from the environment and never logged.
 
 ## API
 
@@ -115,6 +149,13 @@ All settings are in [`.env.example`](.env.example). Keys are read only from the 
 - **Clean images before they leave the server.** Re-encoding removes location metadata and shrinking to 1024 px cuts upload time and token cost without hurting recognition.
 - **The user's hint is data.** It is quoted inside the prompt rather than appended as an instruction, which limits prompt injection through the hint field.
 - **Cache by content hash.** The key is the SHA-256 of the cleaned image plus the hint, so re-uploads of the same photo are free.
+
+## What this project shows
+
+- **Multimodal LLM integration:** turning a vision model's free-form answer into validated, structured data that the rest of a product can rely on.
+- **Provider-agnostic design:** local Ollama, hosted OpenAI-compatible models and a paid search API sit behind small interfaces, so swapping one is a single class and tests need no network.
+- **Privacy and cost care:** location metadata is stripped before any image leaves the server, images are downscaled, and repeat requests are cached so they don't cost a second API call.
+- **Production habits:** input limits against oversized files, graceful fallbacks instead of 500 errors, CI and a non-root container with a health check.
 
 ## Limitations and next steps
 
